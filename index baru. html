@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WARUNG BERKAH - Kasir Lugas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <!-- [STYLE] Tema & Cetak Thermal 58mm -->
+  <style>
+    :root { --wb-green: #1A7F4B; --wb-brown: #8B5E3C; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f3f4f6; }
+    .bg-wb-green { background-color: var(--wb-green); }
+    .text-wb-green { color: var(--wb-green); }
+    .bg-wb-brown { background-color: var(--wb-brown); }
+    .tab-active { background-color: #1A7F4B; color: #fff; font-weight: 700; }
+    .nav-active { color: #1A7F4B; font-weight: 700; border-top: 3px solid #1A7F4B; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #printArea, #printArea * { visibility: visible !important; }
+      #printArea {
+        position: fixed !important; left: 0; top: 0; width: 58mm !important;
+        padding: 4px !important; font-family: monospace !important; font-size: 11px !important;
+        color: #000 !important; background: #fff !important; display: block !important;
+      }
+    }
+  </style>
+</head>
+<body class="pb-20 text-gray-800">
+
+  <!-- [HEADER & TOAST] -->
+  <header class="bg-wb-green text-white px-4 py-3 sticky top-0 z-30 shadow flex items-center justify-between">
+    <div>
+      <h1 class="text-lg font-extrabold tracking-wide leading-tight">WARUNG BERKAH</h1>
+      <p class="text-[11px] opacity-90">Kasir Offline • Cepat & Lugas</p>
+    </div>
+    <button onclick="sinkronData()" class="bg-white/20 hover:bg-white/30 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+      Sync Data
+    </button>
+  </header>
+
+  <div id="toastAlert" class="hidden fixed top-16 left-3 right-3 z-50 bg-red-600 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-center"></div>
+  <div id="toastOk" class="hidden fixed top-16 left-3 right-3 z-50 bg-emerald-700 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-center"></div>
+
+  <!-- [PAGES] 5 Halaman Utama -->
+  <main class="p-3 max-w-lg mx-auto">
+
+    <!-- PAGE 1: TRANSAKSI -->
+    <section id="page-transaksi" class="space-y-3">
+      <div class="bg-white p-2.5 rounded-xl shadow-sm space-y-2">
+        <div id="customerTabsBar" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="tahanTransaksi()" class="bg-amber-500 text-white text-xs font-bold py-2 rounded-lg">⏸ TAHAN (<span id="countDitahan">0</span>)</button>
+          <button onclick="bukaModal('modalDitahan')" class="bg-gray-200 text-gray-800 text-xs font-bold py-2 rounded-lg">📂 LANJUTKAN</button>
+          <button id="btnModeKilat" onclick="toggleModeKilat()" class="bg-wb-brown text-white text-xs font-bold py-2 rounded-lg">⚡ MODE KILAT</button>
+        </div>
+      </div>
+
+      <div class="bg-white p-3 rounded-xl shadow-sm flex items-center justify-between gap-2">
+        <div>
+          <p class="text-xs font-bold text-gray-700">Kategori Pembeli</p>
+          <p id="buyerTypeHint" class="text-[11px] text-gray-500">Harga default: Ecer / Grosir otomatis</p>
+        </div>
+        <div class="flex bg-gray-100 p-1 rounded-lg">
+          <button id="btnBuyerUmum" onclick="setKategoriPembeli('umum')" class="px-3 py-1.5 text-xs font-bold rounded-md bg-wb-green text-white">UMUM</button>
+          <button id="btnBuyerKhusus" onclick="setKategoriPembeli('khusus')" class="px-3 py-1.5 text-xs font-bold rounded-md text-gray-600">KHUSUS</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="bukaScanner('transaksi')" class="bg-wb-green text-white font-bold py-3 rounded-xl shadow text-sm">📷 SCAN BARCODE</button>
+        <button onclick="bukaModalManual()" class="bg-wb-brown text-white font-bold py-3 rounded-xl shadow text-sm">⌨️ INPUT MANUAL</button>
+      </div>
+
+      <div class="flex gap-2">
+        <input id="quickBarcodeInput" type="text" placeholder="Ketik barcode lalu Enter..."
+          onkeydown="if(event.key==='Enter') tambahDariBarcode(this.value)"
+          class="flex-1 bg-white border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-wb-green" />
+        <button onclick="tambahDariBarcode(document.getElementById('quickBarcodeInput').value)" class="bg-gray-800 text-white px-4 rounded-xl text-sm font-bold">Cari</button>
+      </div>
+
+      <div id="cartContainer" class="bg-white rounded-xl shadow-sm p-3 space-y-2">
+        <div class="flex justify-between items-center border-b pb-2">
+          <h2 class="text-sm font-bold text-gray-700">Keranjang (<span id="activeTabLabel">Pelanggan A</span>)</h2>
+          <button onclick="kosongkanKeranjang()" class="text-[11px] text-red-600 font-semibold">Kosongkan</button>
+        </div>
+        <div id="cartList" class="space-y-2 max-h-80 overflow-y-auto"></div>
+      </div>
+
+      <div id="modeKilatBox" class="hidden bg-amber-50 border-2 border-amber-400 rounded-xl p-4 text-center space-y-1">
+        <p class="font-extrabold text-amber-800 text-sm">⚡ MODE KILAT AKTIF</p>
+        <p class="text-xs text-amber-700">Scan atau input manual 1 barang → otomatis Selesai & buka struk.</p>
+      </div>
+
+      <div id="checkoutBox" class="bg-white rounded-xl shadow-sm p-3 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="text-sm font-semibold text-gray-600">Total Belanja</span>
+          <span id="cartTotal" class="text-2xl font-extrabold text-wb-green">Rp 0</span>
+        </div>
+        <div class="flex gap-2 items-center">
+          <label class="text-xs font-semibold text-gray-600 w-24">Uang Bayar</label>
+          <input id="inputBayar" type="number" placeholder="0" oninput="hitungKembalian()"
+            class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-right font-bold text-sm" />
+        </div>
+        <div class="flex justify-between items-center text-xs">
+          <span class="text-gray-500">Kembalian</span>
+          <span id="textKembalian" class="font-bold text-gray-800">Rp 0</span>
+        </div>
+        <button onclick="prosesBayar()" class="w-full bg-wb-green text-white font-extrabold py-3.5 rounded-xl text-base shadow">
+          BAYAR & CETAK (58mm)
+        </button>
+      </div>
+    </section>
+
+    <!-- PAGE 2: PRODUK -->
+    <section id="page-produk" class="hidden space-y-3">
+      <div class="bg-white p-3 rounded-xl shadow-sm space-y-2">
+        <h2 class="font-bold text-sm text-gray-700">Daftar Produk Terdaftar</h2>
+        <input id="searchProduk" type="text" placeholder="Cari nama atau barcode..." oninput="renderProduk()"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div id="produkList" class="space-y-2"></div>
+    </section>
+
+    <!-- PAGE 3: BARANG MASUK -->
+    <section id="page-masuk" class="hidden space-y-3">
+      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
+        <h2 class="font-bold text-base text-wb-green">Input Barang Masuk (Owner)</h2>
+        <div class="flex gap-2">
+          <input id="masukBarcode" type="text" placeholder="Barcode barang..." oninput="cekBarcodeBarangMasuk()"
+            class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          <button onclick="bukaScanner('masuk')" class="bg-wb-green text-white px-3 rounded-lg text-xs font-bold">Scan</button>
+          <button onclick="buatBarcodeInternal()" class="bg-wb-brown text-white px-3 rounded-lg text-xs font-bold">Auto</button>
+        </div>
+        <input id="masukNama" type="text" placeholder="Nama Barang (sesuai resi)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] font-semibold text-gray-600">Kategori Qty</label>
+            <select id="masukKategoriQty" onchange="onChangeKategoriQtyMasuk()" class="w-full border border-gray-300 rounded-lg px-2.5 py-2 text-sm bg-white">
+              <option value="pcs">Pcs / Biji / Bungkus</option>
+              <option value="kg">Kg / Gram (Timbangan)</option>
+              <option value="pak">Pak / Renteng / Lusin</option>
+              <option value="dus">Dus / Bal / Karung</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-gray-600">Isi per Satuan</label>
+            <input id="masukIsiPerSatuan" type="number" min="1" value="1" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <p id="hintKategoriQty" class="text-[11px] text-gray-500 -mt-1">Satuan eceran standar (1 unit = 1 pcs).</p>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] font-semibold text-gray-600">Harga Beli</label>
+            <input id="masukBeli" type="number" placeholder="0" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-gray-600">Stok Masuk (<span id="labelStokSatuan">pcs</span>)</label>
+            <input id="masukStok" type="number" step="0.01" placeholder="0" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="text-[11px] font-semibold text-gray-600">Hrg Ecer</label>
+            <input id="masukEcer" type="number" placeholder="0" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-gray-600">Hrg Grosir</label>
+            <input id="masukGrosir" type="number" placeholder="0" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-gray-600">Hrg Reseller</label>
+            <input id="masukReseller" type="number" placeholder="0" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="text-[11px] font-semibold text-gray-600">Minimal Qty Grosir</label>
+          <input id="masukMinGrosir" type="number" value="5" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button onclick="simpanBarangMasuk()" class="w-full bg-wb-green text-white font-bold py-3 rounded-xl text-sm shadow">SIMPAN BARANG MASUK</button>
+      </div>
+    </section>
+
+    <!-- PAGE 4: RIWAYAT -->
+    <section id="page-riwayat" class="hidden space-y-2">
+      <h2 class="font-bold text-sm text-gray-700 px-1">Riwayat Transaksi</h2>
+      <div id="riwayatList" class="space-y-2"></div>
+    </section>
+
+    <!-- PAGE 5: LAPORAN -->
+    <section id="page-laporan" class="hidden space-y-3">
+      <div class="bg-white p-4 rounded-xl shadow-sm space-y-3">
+        <h2 class="font-bold text-base text-wb-green">Laporan Harian (Hari Ini)</h2>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-emerald-50 p-2.5 rounded-lg"><p class="text-[10px] text-gray-600">Omzet</p><p id="lapOmzet" class="font-extrabold text-xs text-wb-green">Rp 0</p></div>
+          <div class="bg-blue-50 p-2.5 rounded-lg"><p class="text-[10px] text-gray-600">Transaksi</p><p id="lapJumlah" class="font-extrabold text-sm text-blue-700">0</p></div>
+          <div class="bg-amber-50 p-2.5 rounded-lg"><p class="text-[10px] text-gray-600">Laba Kotor</p><p id="lapLaba" class="font-extrabold text-xs text-amber-700">Rp 0</p></div>
+        </div>
+        <button onclick="exportLaporanCSV()" class="w-full bg-wb-brown text-white font-bold py-3 rounded-xl text-sm">📥 EXPORT LAPORAN KE CSV (EXCEL)</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- [BOTTOM NAV] -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 grid grid-cols-5 z-30 shadow-lg">
+    <button onclick="gantiHalaman('transaksi')" id="nav-transaksi" class="py-2.5 text-[11px] flex flex-col items-center nav-active"><span>🛒</span><span>Transaksi</span></button>
+    <button onclick="gantiHalaman('produk')" id="nav-produk" class="py-2.5 text-[11px] flex flex-col items-center text-gray-500"><span>📦</span><span>Produk</span></button>
+    <button onclick="gantiHalaman('masuk')" id="nav-masuk" class="py-2.5 text-[11px] flex flex-col items-center text-gray-500"><span>➕</span><span>Brg Masuk</span></button>
+    <button onclick="gantiHalaman('riwayat')" id="nav-riwayat" class="py-2.5 text-[11px] flex flex-col items-center text-gray-500"><span>🧾</span><span>Riwayat</span></button>
+    <button onclick="gantiHalaman('laporan')" id="nav-laporan" class="py-2.5 text-[11px] flex flex-col items-center text-gray-500"><span>📊</span><span>Laporan</span></button>
+  </nav>
+
+  <!-- [MODALS] -->
+  <div id="modalManual" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 space-y-3 max-h-[85vh] flex flex-col">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-sm text-wb-green">Input Barang Manual</h3>
+        <button onclick="tutupModal('modalManual')" class="text-gray-500 font-bold text-lg">✕</button>
+      </div>
+      <input id="manualSearch" type="text" placeholder="Cari nama atau barcode..." oninput="renderDaftarManual()" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+      <div id="manualProdukList" class="overflow-y-auto space-y-2 flex-1 pr-1"></div>
+    </div>
+  </div>
+
+  <div id="modalEditProduk" class="hidden fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center p-3">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 space-y-2.5 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-sm text-wb-green">Edit Barang Terdaftar</h3>
+        <button onclick="tutupModal('modalEditProduk')" class="text-gray-500 font-bold text-lg">✕</button>
+      </div>
+      <input id="editBarcodeAsli" type="hidden" />
+      <div><label class="text-[11px] font-semibold text-gray-600">Barcode</label><input id="editBarcode" type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-gray-50" /></div>
+      <div><label class="text-[11px] font-semibold text-gray-600">Nama Barang</label><input id="editNama" type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[11px] font-semibold text-gray-600">Kategori Qty</label>
+          <select id="editKategoriQty" class="w-full border border-gray-300 rounded-lg px-2.5 py-2 text-sm bg-white">
+            <option value="pcs">Pcs / Biji / Bungkus</option>
+            <option value="kg">Kg / Gram (Timbangan)</option>
+            <option value="pak">Pak / Renteng / Lusin</option>
+            <option value="dus">Dus / Bal / Karung</option>
+          </select>
+        </div>
+        <div><label class="text-[11px] font-semibold text-gray-600">Isi per Satuan</label><input id="editIsiPerSatuan" type="number" min="1" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="text-[11px] font-semibold text-gray-600">Harga Beli</label><input id="editBeli" type="number" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></div>
+        <div><label class="text-[11px] font-semibold text-gray-600">Stok Saat Ini</label><input id="editStok" type="number" step="0.01" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></div>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div><label class="text-[11px] font-semibold text-gray-600">Hrg Ecer</label><input id="editEcer" type="number" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm" /></div>
+        <div><label class="text-[11px] font-semibold text-gray-600">Hrg Grosir</label><input id="editGrosir" type="number" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm" /></div>
+        <div><label class="text-[11px] font-semibold text-gray-600">Hrg Reseller</label><input id="editReseller" type="number" class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm" /></div>
+      </div>
+      <div><label class="text-[11px] font-semibold text-gray-600">Minimal Qty Grosir</label><input id="editMinGrosir" type="number" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" /></div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="hapusProdukDariEdit()" class="bg-red-100 text-red-700 font-bold py-2.5 rounded-xl text-xs">Hapus Barang</button>
+        <button onclick="simpanEditProduk()" class="bg-wb-green text-white font-bold py-2.5 rounded-xl text-xs">Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalHarga" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl p-4 space-y-3">
+      <div class="flex justify-between items-center"><h3 id="modalHargaTitle" class="font-bold text-sm">Pilih Tipe Harga</h3><button onclick="tutupModal('modalHarga')" class="text-gray-500 font-bold">✕</button></div>
+      <div id="modalHargaOptions" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <div id="modalDitahan" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2"><h3 class="font-bold text-sm">Transaksi Ditahan</h3><button onclick="tutupModal('modalDitahan')" class="text-gray-500 font-bold">✕</button></div>
+      <div id="listDitahan" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <div id="modalScanner" class="hidden fixed inset-0 bg-black/80 z-50 flex flex-col items-center justify-center p-4">
+    <div class="bg-white rounded-2xl p-3 w-full max-w-sm space-y-2">
+      <div class="flex justify-between items-center"><h3 class="font-bold text-sm">Scan Barcode</h3><button onclick="tutupScanner()" class="text-red-600 font-bold text-sm">Tutup</button></div>
+      <div id="reader" class="w-full overflow-hidden rounded-lg"></div>
+    </div>
+  </div>
+
+  <div id="modalKartuBarcode" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl p-4 w-full max-w-xs text-center space-y-3">
+      <h3 id="bcCardNama" class="font-bold text-sm"></h3>
+      <svg id="bcCardSvg" class="mx-auto"></svg>
+      <p id="bcCardHarga" class="text-xs font-semibold text-gray-600"></p>
+      <button onclick="tutupModal('modalKartuBarcode')" class="w-full bg-wb-green text-white py-2 rounded-lg text-sm font-bold">Tutup</button>
+    </div>
+  </div>
+
+  <div id="modalStruk" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl p-4 w-full max-w-xs space-y-3">
+      <pre id="strukPreview" class="text-[11px] font-mono bg-gray-50 p-2 rounded border whitespace-pre-wrap"></pre>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="window.print()" class="bg-wb-green text-white py-2 rounded-lg text-xs font-bold">🖨️ Cetak 58mm</button>
+        <button onclick="tutupModal('modalStruk')" class="bg-gray-200 text-gray-800 py-2 rounded-lg text-xs font-bold">Tutup</button>
+      </div
